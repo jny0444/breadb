@@ -11,3 +11,13 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+breadb-core.workspace = true
+breadb-storage.workspace = true
+breadb-wal.workspace = true
+breadb-txn.workspace = true
+breadb-catalog.workspace = true
+breadb-parser.workspace = true
+breadb-planner.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
