@@ -11,3 +11,4 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+breadb-core.workspace = true
