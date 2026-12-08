@@ -31,7 +31,7 @@ impl Column {
         self
     }
 
-    pub fn primary_key(mut self) -> Self {
+    pub fn set_primary_key(mut self) -> Self {
         self.is_primary_key = true;
         self.nullable = false;
         self
@@ -44,6 +44,8 @@ pub struct Schema {
 }
 
 impl Schema {
+    // What to do: Build a Schema from a list of columns while rejecting duplicate column names (case-insensitively).
+    // What it's doing: Inserts lowercased column names into a HashSet, returns DuplicateColumn on collision, and wraps the Vec in Schema.
     pub fn new(columns: Vec<Column>) -> Result<Self> {
         let mut seen = HashSet::with_capacity(columns.len());
         for col in &columns {
@@ -70,12 +72,16 @@ impl Schema {
         self.columns.is_empty()
     }
 
+    // What to do: Find a column's 0-based index by name without case sensitivity.
+    // What it's doing: Linearly scans `self.columns` using `eq_ignore_ascii_case`.
     pub fn insensitive_index_of(&self, name: &str) -> Option<usize> {
         self.columns
             .iter()
             .position(|c| c.name.eq_ignore_ascii_case(name))
     }
 
+    // What to do: Find a column's 0-based index by exact case-sensitive name match.
+    // What it's doing: Linearly scans `self.columns` using `str::eq`.
     pub fn sensitive_index_of(&self, name: &str) -> Option<usize> {
         self.columns.iter().position(|c| c.name.eq(name))
     }
@@ -88,6 +94,8 @@ impl Schema {
         self.columns.iter().position(|c| c.is_primary_key)
     }
 
+    // What to do: Verify a row's values match the schema's column count, nullability, and data types.
+    // What it's doing: Checks slice length first, then checks each value for NullConstraintViolation or TypeMismatch against its column.
     pub fn validate_values(&self, values: &[Value]) -> Result<()> {
         if values.len() != self.columns.len() {
             return Err(DbError::SchemaLengthMismatch {
@@ -141,6 +149,8 @@ impl Tuple {
         self.values.get(idx)
     }
 
+    // What to do: Encode this Tuple into a length-prefixed binary byte vector for page storage.
+    // What it's doing: Writes a u16 LE column count followed by each serialized Value in order.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         let mut buf = Vec::new();
         let count = u16::try_from(self.values.len())
@@ -154,6 +164,8 @@ impl Tuple {
         Ok(buf)
     }
 
+    // What to do: Decode a Tuple from its serialized byte slice (without setting row_id).
+    // What it's doing: Reads the u16 LE count from a Cursor and deserializes that many Values sequentially.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         let mut cursor = Cursor::new(bytes);
         let count = cursor.read_u16::<LittleEndian>()? as usize;

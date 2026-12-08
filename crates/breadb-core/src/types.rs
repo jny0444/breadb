@@ -18,6 +18,8 @@ pub enum DataType {
 }
 
 impl DataType {
+    // What to do: Convert a persisted u8 discriminant back into a DataType enum.
+    // What it's doing: Matches tags 1..=4 to Boolean/Integer/Float/Text and returns DbError::Corruption otherwise.
     pub fn from_tag(tag: u8) -> Result<Self> {
         match tag {
             1 => Ok(Self::Boolean),
@@ -65,6 +67,8 @@ impl Value {
         matches!(self, Value::Null)
     }
 
+    // What to do: Validate that this Value conforms to an expected DataType and nullability rule.
+    // What it's doing: Permits Null iff `nullable` is true; otherwise compares `self.data_type()` against `expected`.
     pub fn matches_type(&self, expected: DataType, nullable: bool) -> Result<()> {
         match self {
             Value::Null => {
@@ -85,6 +89,8 @@ impl Value {
         }
     }
 
+    // What to do: Compare two Values under SQL semantics (returning None for NULL or incompatible types).
+    // What it's doing: Returns None if either side is Null or mismatched (except Int vs Float, coerced via `as f64`), else delegates to Ord/PartialOrd.
     pub fn sql_cmp(&self, other: &Self) -> Option<Ordering> {
         match (self, other) {
             (Value::Null, _) | (_, Value::Null) => None,
@@ -98,6 +104,8 @@ impl Value {
         }
     }
 
+    // What to do: Serialize a Value in tagged binary format to `writer`.
+    // What it's doing: Writes a 1-byte type tag (0..=4) followed by LE payload bytes (or u32 LE length + UTF-8 bytes for Text).
     pub fn serialize<W: Write>(&self, writer: &mut W) -> Result<()> {
         match self {
             Value::Null => writer.write_u8(0)?,
@@ -125,6 +133,8 @@ impl Value {
         Ok(())
     }
 
+    // What to do: Deserialize a tagged binary Value from `cursor`.
+    // What it's doing: Reads the 1-byte tag, reads the corresponding LE payload (checking UTF-8 for Text), and errors on unknown tags.
     pub fn deserialize(cursor: &mut Cursor<&[u8]>) -> Result<Self> {
         let tag = cursor.read_u8()?;
         match tag {
