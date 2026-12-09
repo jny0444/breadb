@@ -34,6 +34,7 @@ impl Frame {
     }
 }
 
+/// contains the metadata about the buffer pool?
 struct PoolMeta {
     page_table: HashMap<PageId, FrameId>,
     free_frames: Vec<FrameId>,
@@ -63,6 +64,8 @@ impl BufferPoolManager {
         }
     }
 
+    // What to do: Obtain a free or evictable frame slot, flushing any dirty evicted page back to disk.
+    // What it's doing: Pops from `free_frames` if available; else runs up to 2N Clock sweeps skipping pinned frames, clearing ref_bit, flushing dirty victims, and returning BufferPoolFull if all are pinned.
     fn acquire_frame(&self, meta: &mut PoolMeta) -> Result<FrameId> {
         if let Some(frame_id) = meta.free_frames.pop() {
             return Ok(frame_id);
@@ -98,6 +101,8 @@ impl BufferPoolManager {
         Err(DbError::BufferPoolFull)
     }
 
+    // What to do: Ensure `page_id` is loaded in a frame with `pin_count` incremented and return that frame.
+    // What it's doing: Returns cached frame on hit (pin++, ref_bit=true); on miss acquires a frame, zeroes (if `is_new`) or reads from disk under `meta` lock, and updates `page_table`.
     fn pin_frame(&self, page_id: PageId, is_new: bool) -> Result<Arc<Frame>> {
         let mut meta = self.meta.lock();
 
@@ -129,6 +134,8 @@ impl BufferPoolManager {
         Ok(frame)
     }
 
+    // What to do: Pin `page_id` and return a shared read guard that unpins on drop.
+    // What it's doing: Pins via `pin_frame(page_id, false)` and transmutes the RwLockReadGuard lifetime to 'static (relying on `guard` dropping before `frame`).
     pub fn fetch_page_read(&self, page_id: PageId) -> Result<PageReadGuard> {
         let frame = self.pin_frame(page_id, false)?;
         let guard = unsafe {
@@ -140,6 +147,8 @@ impl BufferPoolManager {
         Ok(PageReadGuard { frame, guard })
     }
 
+    // What to do: Pin `page_id`, mark it dirty, and return an exclusive write guard that unpins on drop.
+    // What it's doing: Pins via `pin_frame(page_id, false)`, transmutes RwLockWriteGuard to 'static, and sets `is_dirty = true`.
     pub fn fetch_page_write(&self, page_id: PageId) -> Result<PageWriteGuard> {
         let frame = self.pin_frame(page_id, false)?;
         let guard = unsafe {
@@ -152,6 +161,8 @@ impl BufferPoolManager {
         Ok(PageWriteGuard { frame, guard })
     }
 
+    // What to do: Allocate a brand-new page on disk, pin it in the pool marked dirty, and return its PageId and write guard.
+    // What it's doing: Calls `disk.allocate_page()`, pins with `is_new = true` (which zeroes frame and sets `is_dirty`), and wraps the write guard.
     pub fn new_page(&self) -> Result<(PageId, PageWriteGuard)> {
         let page_id = self.disk.allocate_page()?;
         let frame = self.pin_frame(page_id, true)?;
@@ -164,6 +175,8 @@ impl BufferPoolManager {
         Ok((page_id, PageWriteGuard { frame, guard }))
     }
 
+    // What to do: Write a single cached page to disk if it is dirty (without evicting or syncing).
+    // What it's doing: Looks up `page_id` in `page_table`, acquires frame write lock, writes to disk if `is_dirty`, and clears `is_dirty`.
     pub fn flush_page(&self, page_id: PageId) -> Result<()> {
         let frame = {
             let meta = self.meta.lock();
@@ -182,6 +195,16 @@ impl BufferPoolManager {
         Ok(())
     }
 
+    pub fn num_pages(&self) -> u32 {
+        self.disk.num_pages()
+    }
+
+    pub fn ensure_page(&self, page_id: PageId) -> Result<()> {
+        self.disk.ensure_page(page_id)
+    }
+
+    // What to do: Flush every dirty resident page to disk and fsync the database file.
+    // What it's doing: Iterates all frames, writes dirty ones via `disk.write_page`, clears `is_dirty`, and calls `disk.sync()`.
     pub fn flush_all(&self) -> Result<()> {
         for frame in &self.frames {
             let page_id = *frame.page_id.lock();
