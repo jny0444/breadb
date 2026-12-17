@@ -4,6 +4,8 @@ use std::sync::Arc;
 use tempfile::NamedTempFile;
 
 #[test]
+// What to do: Verify BufferPoolManager evicts dirty pages and reads them back intact across a small pool.
+// What it's doing: Creates 4 pages in a 2-frame pool, writes a Tuple to each, flushes, and reads all 4 back.
 fn test_buffer_pool_persistence_and_eviction() {
     let tmp = NamedTempFile::new().unwrap();
     let disk = Arc::new(DiskManager::open(tmp.path()).unwrap());
@@ -34,6 +36,8 @@ fn test_buffer_pool_persistence_and_eviction() {
 }
 
 #[test]
+// What to do: Verify deleting a large tuple compacts free space and allows reusing its SlotId.
+// What it's doing: Inserts two 2000B payloads, deletes slot 0, inserts another 2000B payload, and asserts it gets slot 0.
 fn test_delete_reclaims_space_and_reuses_slot() {
     let mut data = [0; breadb_core::PAGE_SIZE];
     let mut page = SlottedPage::wrap(&mut data);
@@ -46,6 +50,8 @@ fn test_delete_reclaims_space_and_reuses_slot() {
 }
 
 #[test]
+// What to do: Verify a zero-length inserted tuple is distinct from a deleted `(0, 0)` slot.
+// What it's doing: Inserts `&[]` into a SlottedPage and asserts `page.get(slot)` returns `Some(&[])` rather than `None`.
 fn test_empty_tuple_is_not_treated_as_deleted() {
     let mut data = [0; breadb_core::PAGE_SIZE];
     let mut page = SlottedPage::wrap(&mut data);

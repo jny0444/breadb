@@ -5,9 +5,11 @@ use breadb_core::{
 };
 
 #[test]
+// What to do: Verify Schema validation and Tuple binary serialization/deserialization preserve all column types.
+// What it's doing: Validates a 4-column Tuple, serializes to bytes and back, and asserts decoded values equal input.
 fn test_tuple_roundtrip_serialization() {
     let schema = Schema::new(vec![
-        Column::new("id", DataType::Integer).primary_key(),
+        Column::new("id", DataType::Integer).set_primary_key(),
         Column::new("username", DataType::Text).not_null(),
         Column::new("score", DataType::Float),
         Column::new("active", DataType::Boolean),
@@ -29,6 +31,8 @@ fn test_tuple_roundtrip_serialization() {
 }
 
 #[test]
+// What to do: Verify `Schema::validate_values` rejects NULL in a NOT NULL column.
+// What it's doing: Passes `[Value::Null]` to a 1-column NOT NULL schema and asserts `DbError::NullConstraintViolation`.
 fn test_null_constraint_violation() {
     let schema = Schema::new(vec![Column::new("id", DataType::Integer).not_null()]).unwrap();
     let err = schema.validate_values(&[Value::Null]).unwrap_err();
